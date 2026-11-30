@@ -57,6 +57,11 @@ await shot('#/diagnose', 'diagnose');
 await shot('#/review', 'review');
 await shot('#/session', 'session', true);
 await shot('#/mistakes', 'mistakes');
+await page.getByRole('button', { name: '按知识点' }).click();
+await page.waitForTimeout(500);
+await page.screenshot({ path: 'shots/dark/mistakes-bynode.png', fullPage: true });
+await page.getByRole('button', { name: '按题' }).click();
+await page.waitForTimeout(300);
 await shot('#/stats', 'stats');
 await shot('#/settings', 'settings');
 
