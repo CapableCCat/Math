@@ -14,6 +14,10 @@ function normFill(s: string): string {
   return s
     .trim()
     .toLowerCase()
+    // 手打常见的坑：Unicode 减号、全角数字与字母、全角负号
+    .replace(/[\u2212\u2013\u2014\uff0d]/g, '-')
+    .replace(/[\uff10-\uff19]/g, (m) => String.fromCharCode(m.charCodeAt(0) - 0xfee0))
+    .replace(/[\uff41-\uff5a]/g, (m) => String.fromCharCode(m.charCodeAt(0) - 0xfee0))
     .replace(/\s+/g, '')
     .replace(/[，。；：、]/g, '')
     .replace(/[（）]/g, (m) => (m === '（' ? '(' : ')'))
