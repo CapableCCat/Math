@@ -4,6 +4,9 @@ dist/
 dist-ssr/
 *.local
 
+# 临时脚本与产物
+.tmp/
+
 # TS 增量构建缓存
 *.tsbuildinfo
 
