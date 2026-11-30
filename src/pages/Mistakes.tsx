@@ -5,6 +5,7 @@ import { BRANCH_META, NODE_MAP, QUESTION_MAP, QUESTIONS_BY_NODE, STAGE_META } fr
 import type { Question } from '../data/types';
 import type { DiagnosticPlan } from '../engine/diagnostic';
 import { fmtRelative } from '../engine/time';
+import { collectWrongItems, isCorrected, remainingToFix, type WrongItem as WrongSource } from '../engine/mistakes';
 import { MISTAKE_REASON_LABEL, type MistakeReason } from '../engine/types';
 import { useApp } from '../store';
 import { Bar, Divider, Empty, SectionHead, StatusPill } from '../components/ui';
@@ -13,16 +14,9 @@ import { Icon } from '../components/Icons';
 import { MathText } from '../components/MathText';
 import { QuizRunner, type QuizResult } from '../components/QuizRunner';
 
-interface WrongItem {
+interface WrongItem extends WrongSource {
   q: Question;
-  count: number;
-  wrong: number;
-  lastAt: number;
-  lastCorrect: boolean;
   nodeTitle: string;
-  reason?: MistakeReason;
-  correctedAt?: number;
-  note?: string;
 }
 
 type Filter = 'open' | 'repeat' | 'fixed';
@@ -56,41 +50,18 @@ export function MistakesPage() {
   const [plan, setPlan] = useState<DiagnosticPlan | null>(null);
   const [done, setDone] = useState<QuizResult[] | null>(null);
 
-  const items = useMemo(() => {
-    const map = new Map<string, { count: number; wrong: number; lastAt: number; lastCorrect: boolean }>();
-    for (const a of attempts) {
-      const e = map.get(a.qid) ?? { count: 0, wrong: 0, lastAt: 0, lastCorrect: false };
-      e.count += 1;
-      if (!a.correct) e.wrong += 1;
-      if (a.ts >= e.lastAt) {
-        e.lastAt = a.ts;
-        e.lastCorrect = a.correct;
-      }
-      map.set(a.qid, e);
-    }
+  const items = useMemo<WrongItem[]>(() => {
     const out: WrongItem[] = [];
-    for (const [qid, e] of map) {
-      if (e.wrong === 0) continue;
-      const q = QUESTION_MAP.get(qid);
+    for (const w of collectWrongItems(attempts, mistakes)) {
+      const q = QUESTION_MAP.get(w.qid);
       if (!q) continue;
-      const meta = mistakes[qid];
-      out.push({
-        q,
-        count: e.count,
-        wrong: e.wrong,
-        lastAt: e.lastAt,
-        lastCorrect: e.lastCorrect,
-        nodeTitle: NODE_MAP.get(q.node)?.title ?? q.node,
-        reason: meta?.reason,
-        correctedAt: meta?.correctedAt,
-        note: meta?.note,
-      });
+      out.push({ ...w, q, nodeTitle: NODE_MAP.get(w.node)?.title ?? w.node });
     }
-    return out.sort((a, b) => b.lastAt - a.lastAt);
+    return out;
   }, [attempts, mistakes]);
 
-  /** 订正 = 最近一次做对，或者自己手动标过 */
-  const isFixed = (i: WrongItem) => i.lastCorrect || Boolean(i.correctedAt);
+  /** 订正 = 手动标过，或者连着答对两次（一次对容易是蒙的） */
+  const isFixed = (i: WrongItem) => isCorrected(i);
 
   const filtered = useMemo(() => {
     const base =
@@ -404,6 +375,10 @@ export function MistakesPage() {
                   ) : null}
                   {fixed ? (
                     <span className="rounded-full bg-moss-soft px-1.5 py-[1px] text-[10px] text-moss">已订正</span>
+                  ) : it.tailCorrect > 0 ? (
+                    <span className="rounded-full bg-amber-soft px-1.5 py-[1px] text-[10px] text-amber">
+                      再对 {remainingToFix(it)} 次算订正
+                    </span>
                   ) : null}
                   <span className="ml-auto text-[10.5px] text-faint">{fmtRelative(it.lastAt)}</span>
                 </div>

@@ -8,6 +8,7 @@ import { getTrack } from '../src/data/tracks';
 import { ancestorClosure, NODE_MAP } from '../src/data';
 import type { Attempt, SelfAssess } from '../src/engine/types';
 import { DEFAULT_SETTINGS } from '../src/engine/types';
+import { collectWrongItems, isCorrected, remainingToFix } from '../src/engine/mistakes';
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 30, 4, 0, 0);
@@ -161,5 +162,60 @@ describe('recommend', () => {
     const plan = buildDailyPlan(m, foundation, NOW);
     expect(Boolean(plan.learn || plan.gap || plan.review)).toBe(true);
     expect(Array.isArray(plan.dueNodes)).toBe(true);
+  });
+});
+
+describe('错题聚合', () => {
+  const at = (qid: string, correct: boolean, ts: number) => ({
+    id: `${qid}-${ts}`,
+    qid,
+    node: 'c-fn-limit',
+    correct,
+    chosen: 'A',
+    ts,
+    mode: 'practice' as const,
+  });
+
+  it('没答错的题不进错题本', () => {
+    const items = collectWrongItems([at('q1', true, 1), at('q2', true, 2)], {});
+    expect(items).toHaveLength(0);
+  });
+
+  it('错两次记两次，末尾连对数按最近的算', () => {
+    const items = collectWrongItems(
+      [at('q1', false, 1), at('q1', false, 2), at('q1', true, 3)],
+      {},
+    );
+    expect(items[0].wrong).toBe(2);
+    expect(items[0].count).toBe(3);
+    expect(items[0].tailCorrect).toBe(1);
+    expect(items[0].lastCorrect).toBe(true);
+  });
+
+  it('连对一次还不算订正，连对两次才算', () => {
+    const once = collectWrongItems([at('q1', false, 1), at('q1', true, 2)], {});
+    expect(isCorrected(once[0])).toBe(false);
+    expect(remainingToFix(once[0])).toBe(1);
+
+    const twice = collectWrongItems([at('q1', false, 1), at('q1', true, 2), at('q1', true, 3)], {});
+    expect(isCorrected(twice[0])).toBe(true);
+    expect(remainingToFix(twice[0])).toBe(0);
+  });
+
+  it('对一次又错，连对数清零', () => {
+    const items = collectWrongItems(
+      [at('q1', false, 1), at('q1', true, 2), at('q1', false, 3)],
+      {},
+    );
+    expect(items[0].tailCorrect).toBe(0);
+    expect(remainingToFix(items[0])).toBe(2);
+  });
+
+  it('手动标了订正就算订正', () => {
+    const items = collectWrongItems([at('q1', false, 1)], {
+      q1: { correctedAt: 10, at: 10 },
+    });
+    expect(isCorrected(items[0])).toBe(true);
+    expect(remainingToFix(items[0])).toBe(0);
   });
 });
