@@ -4,7 +4,7 @@ import type { Track } from '../data/tracks';
 import type { NodeMastery } from './mastery';
 import { trackClosure } from './recommend';
 
-export type DiagnosticMode = 'scan' | 'target' | 'node' | 'review';
+export type DiagnosticMode = 'scan' | 'target' | 'node' | 'review' | 'mistake';
 
 export interface DiagnosticPlan {
   mode: DiagnosticMode;
@@ -205,6 +205,7 @@ export function buildDiagnostic(
     case 'target':
       return buildTarget(mastery, opts.targetId ?? opts.track.goals[0] ?? 'c-fn-limit', opts.count ?? 12);
     case 'node':
+    case 'mistake':
       return buildNode(mastery, opts.nodeId ?? opts.track.goals[0] ?? 'c-fn-limit');
     case 'review':
       return buildReview(mastery, opts.nodeIds ?? []);

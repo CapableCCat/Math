@@ -6,6 +6,7 @@ import { NODE_MAP, QUESTION_MAP, QUESTIONS_BY_NODE } from '../data';
 import { useMastery, usePersist, usePlan, useTrack } from '../store/hooks';
 import { useApp } from '../store';
 import { fmtDue, scheduleReview } from '../engine/srs';
+import { collectWrongItems, isCorrected } from '../engine/mistakes';
 import { MathText } from '../components/MathText';
 import { QuizRunner, type QuizResult } from '../components/QuizRunner';
 import type { DiagnosticPlan } from '../engine/diagnostic';
@@ -15,7 +16,7 @@ import { Bar, SectionHead, StatusPill } from '../components/ui';
 type Stage = 'intro' | 'brief' | 'quiz' | 'end' | 'summary';
 
 interface Step {
-  key: 'gap' | 'learn' | 'review';
+  key: 'mistake' | 'gap' | 'learn' | 'review';
   node: string;
   title: string;
   reason: string;
@@ -25,6 +26,7 @@ interface Step {
 }
 
 const STEP_LABEL: Record<Step['key'], string> = {
+  mistake: '清错题',
   gap: '补漏',
   learn: '新学',
   review: '复习',
@@ -51,7 +53,7 @@ export function SessionPage() {
   const plan = usePlan();
   const track = useTrack();
   const mastery = useMastery();
-  const { attempts, reviews } = usePersist();
+  const { attempts, reviews, mistakes } = usePersist();
   const setReview = useApp((s) => s.setReview);
   const finishSession = useApp((s) => s.finishSession);
   const setSelfAssess = useApp((s) => s.setSelfAssess);
@@ -59,6 +61,34 @@ export function SessionPage() {
   const liveSteps = useMemo<Step[]>(() => {
     const out: Step[] = [];
     const seenNodes = new Set<string>();
+
+    // 第 0 步：先把没订正的错题清一道。取错得最多、最近还在错的那个节点，最多两题
+    const open = collectWrongItems(attempts, mistakes).filter((w) => !isCorrected(w));
+    if (open.length) {
+      const byNode = new Map<string, number>();
+      for (const w of open) byNode.set(w.node, (byNode.get(w.node) ?? 0) + 1);
+      const top = [...byNode.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (top) {
+        const picked = open
+          .filter((w) => w.node === top)
+          .slice(0, 2)
+          .map((w) => QUESTION_MAP.get(w.qid))
+          .filter((q): q is Question => Boolean(q));
+        const node = NODE_MAP.get(top);
+        if (picked.length && node) {
+          seenNodes.add(top);
+          out.push({
+            key: 'mistake',
+            node: top,
+            title: node.title,
+            reason: `${byNode.get(top)} 道错题还挂着，先清掉再往前走。`,
+            read: false,
+            questions: picked,
+          });
+        }
+      }
+    }
+
     const push = (item: typeof plan.gap, key: Step['key'], read: boolean) => {
       if (!item) return;
       // 同一个节点在一串里只出现一次：补漏优先，其次新学，最后复习
@@ -74,7 +104,7 @@ export function SessionPage() {
     push(plan.learn, 'learn', true);
     push(plan.review, 'review', false);
     return out;
-  }, [plan]);
+  }, [plan, attempts, mistakes]);
 
   /** 一串开始后就把步骤冻住：中途作答会改变掌握度，不能让计划跟着抖 */
   const [frozen, setFrozen] = useState<Step[] | null>(null);
@@ -91,9 +121,14 @@ export function SessionPage() {
   const quizPlan = useMemo<DiagnosticPlan | null>(() => {
     if (!step) return null;
     return {
-      mode: step.key === 'review' ? 'review' : 'node',
+      mode: step.key === 'review' ? 'review' : step.key === 'mistake' ? 'mistake' : 'node',
       title: `${STEP_LABEL[step.key]} · ${step.title}`,
-      subtitle: step.key === 'review' ? '上次到点了，两题确认还在。' : '三道题，从浅到深，看看是真懂还是眼熟。',
+      subtitle:
+        step.key === 'review'
+          ? '上次到点了，两题确认还在。'
+          : step.key === 'mistake'
+            ? '这两道之前错过的，做对了才算真的过去。'
+            : '三道题，从浅到深，看看是真懂还是眼熟。',
       questions: step.questions,
       nodeIds: [step.node],
     };
@@ -176,7 +211,7 @@ export function SessionPage() {
         <section className="card p-6">
           <SectionHead label={`今天这一串 · ${track.name}`} title={`${steps.length} 步，${totalQ} 道题`} />
           <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-ink-2">
-            不用自己挑。下面这几步是按依赖链和到期时间排的：先补挡住你的那块，再往上走一步，最后把快到期的过一遍。中间随时可以停，做过的都算数。
+            不用自己挑。下面这几步是按错题、依赖链和到期时间排的：先把还挂着的错题做对，再补挡住你的那块，往上走一步，最后把快到期的过一遍。中间随时可以停，做过的都算数。
           </p>
           <ol className="mt-5 space-y-2">
             {steps.map((s, i) => (
@@ -280,7 +315,7 @@ export function SessionPage() {
         <QuizRunner
           key={`${step.node}-${cursor}`}
           plan={quizPlan}
-          mode={step.key === 'review' ? 'review' : 'practice'}
+          mode={step.key === 'review' ? 'review' : step.key === 'mistake' ? 'mistake' : 'practice'}
           onFinish={finishStep}
           onQuit={() => navigate('/')}
         />

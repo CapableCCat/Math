@@ -43,7 +43,7 @@ function pageMeta(pathname: string): { title: string; sub: string } {
     return { title: node?.title ?? '知识点', sub: node ? STAGE_META[node.stage].label : '知识节点' };
   }
   if (pathname.startsWith('/diagnose')) return { title: '诊断', sub: '先测，再补' };
-  if (pathname.startsWith('/session')) return { title: '今天这一串', sub: '补漏 → 新学 → 复习，一条线走完' };
+  if (pathname.startsWith('/session')) return { title: '今天这一串', sub: '错题 → 补漏 → 新学 → 复习，一条线走完' };
   if (pathname.startsWith('/review')) return { title: '复习', sub: '把学过的东西钉住' };
   if (pathname.startsWith('/mistakes')) return { title: '错题', sub: '错过的题，才会的地方' };
   if (pathname.startsWith('/stats')) return { title: '统计', sub: '进度大概长什么样' };

@@ -152,7 +152,7 @@ export function Dashboard() {
               开始今天这一串
             </Link>
             <span className="text-[11px] text-faint">
-              {plan.gap || plan.learn || plan.review ? '三步走完，大约二十分钟' : '还没有可排的内容'}
+              {plan.gap || plan.learn || plan.review ? '一条线走完，大约二十分钟' : '还没有可排的内容'}
             </span>
           </div>
 

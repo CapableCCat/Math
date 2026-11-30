@@ -77,6 +77,7 @@ scheduleReview(prev, mastery)  → due = now + interval ± 加成
 - IndexedDB 不可用（隐私模式等）时退回 `localStorage` 的 `ds-math-state-v1`。
 - 版本字段 `version`（当前 2）；`mergePersist` 会补齐新加的字段，所以加字段是安全的，删字段要写迁移。
 - `mistakes: Record<qid, MistakeMeta>` 存错题本上的手工信息：错因（`concept / calc / careless / method`）、一句话备注、手动订正时间。
+- 错题列表不单独存，由 `collectWrongItems(attempts, mistakes)`（`src/engine/mistakes.ts`）从作答记录现算：只收答错过的题，`tailCorrect` 记末尾连对次数，`isCorrected` = 手动订正 或 `tailCorrect >= 2`（`CORRECT_STREAK_TO_FIX`）。
 - 导入导出就是整个 `PersistShape` 的 JSON。
 
 ## 七、界面
