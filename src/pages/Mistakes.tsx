@@ -7,8 +7,9 @@ import type { DiagnosticPlan } from '../engine/diagnostic';
 import { fmtRelative } from '../engine/time';
 import { MISTAKE_REASON_LABEL, type MistakeReason } from '../engine/types';
 import { useApp } from '../store';
+import { Bar, Divider, Empty, SectionHead, StatusPill } from '../components/ui';
+import { useMastery } from '../store/hooks';
 import { Icon } from '../components/Icons';
-import { Divider, Empty, SectionHead } from '../components/ui';
 import { MathText } from '../components/MathText';
 import { QuizRunner, type QuizResult } from '../components/QuizRunner';
 
@@ -45,6 +46,8 @@ export function MistakesPage() {
   const setMistake = useApp((s) => s.setMistake);
   const setReview = useApp((s) => s.setReview);
   const reviews = useApp((s) => s.data.reviews);
+  const mastery = useMastery();
+  const [view, setView] = useState<'list' | 'node'>('list');
   const [filter, setFilter] = useState<Filter>('open');
   const [reasonFilter, setReasonFilter] = useState<ReasonFilter>(null);
   const [editingNote, setEditingNote] = useState<string | null>(null);
@@ -100,6 +103,40 @@ export function MistakesPage() {
     if (reasonFilter === 'none') return base.filter((i) => !i.reason);
     return base.filter((i) => i.reason === reasonFilter);
   }, [items, filter, reasonFilter]);
+
+  /** 按知识点聚合：连错几道往往不是题的问题，是那一段没接上 */
+  const nodeGroups = useMemo(() => {
+    const map = new Map<string, { wrong: number; open: number; lastAt: number; qs: WrongItem[]; reasons: Record<MistakeReason, number> }>();
+    for (const it of filtered) {
+      const g =
+        map.get(it.q.node) ??
+        { wrong: 0, open: 0, lastAt: 0, qs: [] as WrongItem[], reasons: { concept: 0, calc: 0, careless: 0, method: 0 } };
+      g.wrong += it.wrong;
+      if (!isFixed(it)) g.open += 1;
+      if (it.lastAt > g.lastAt) g.lastAt = it.lastAt;
+      if (it.reason) g.reasons[it.reason] += 1;
+      g.qs.push(it);
+      map.set(it.q.node, g);
+    }
+    return [...map.entries()]
+      .map(([id, g]) => {
+        const node = NODE_MAP.get(id);
+        const m = mastery.get(id);
+        const upstreamWeak = (node?.prereqs ?? []).some((pid) => (mastery.get(pid)?.value ?? 0.5) < 0.5);
+        return {
+          id,
+          title: node?.title ?? id,
+          stage: node?.stage ?? 'primary',
+          branch: node?.branch ?? 'number',
+          value: m?.value ?? 0.5,
+          status: m?.status ?? ('unknown' as const),
+          upstreamWeak,
+          ...g,
+          qs: g.qs.sort((a, b) => b.wrong - a.wrong || b.lastAt - a.lastAt),
+        };
+      })
+      .sort((a, b) => b.open - a.open || a.value - b.value || b.lastAt - a.lastAt);
+  }, [filtered, mastery]);
 
   const flagged = useMemo(() => Object.entries(flags).filter(([, list]) => list.length > 0), [flags]);
 
@@ -197,6 +234,25 @@ export function MistakesPage() {
           </button>
         ))}
         <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center rounded-md border border-line p-0.5">
+            {(
+              [
+                ['list', '按题'],
+                ['node', '按知识点'],
+              ] as ['list' | 'node', string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setView(key)}
+                className={clsx(
+                  'rounded px-2 py-[3px] text-[11px] transition-colors',
+                  view === key ? 'bg-accent-soft text-accent' : 'text-faint hover:text-muted',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {filtered.length ? (
             <button className="btn h-8 px-3 text-[12.5px]" onClick={() => start(filtered.slice(0, 10).map((i) => i.q))}>
               <Icon name="repeat" size={13} />
@@ -242,7 +298,84 @@ export function MistakesPage() {
         </div>
       ) : null}
 
-      {filtered.length ? (
+      {view === 'node' ? (
+        nodeGroups.length ? (
+          <div className="space-y-2.5">
+            <p className="text-[11.5px] leading-relaxed text-faint">
+              同一块知识连错几道，多半不是题的问题，是那一段没接上。先挑「待订正多、掌握度低」的进节点页重读，再回来重做。
+            </p>
+            <div className="card divide-y divide-line p-0">
+              {nodeGroups.map((g) => (
+                <div key={g.id} className="flex flex-wrap items-center gap-3 px-3.5 py-3">
+                  <span
+                    className="h-9 w-[3px] shrink-0 rounded-full"
+                    style={{ background: `hsl(${BRANCH_META[g.branch].hue} 32% 52%)` }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to={`/node/${g.id}`} className="text-[13px] text-ink hover:text-accent">
+                        {g.title}
+                      </Link>
+                      <span className="text-[10px] text-faint">{STAGE_META[g.stage].short}</span>
+                      <StatusPill status={g.status} />
+                      {g.upstreamWeak ? (
+                        <span className="rounded-full bg-seal-soft px-1.5 py-[1px] text-[10px] text-seal">上游未稳</span>
+                      ) : null}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-faint">
+                      <span>错 {g.wrong} 道</span>
+                      <span>待订正 {g.open}</span>
+                      <span>最近 {fmtRelative(g.lastAt)}</span>
+                      {REASONS.filter((r) => g.reasons[r] > 0).map((r) => (
+                        <span key={r} className="rounded-full bg-accent-soft px-1.5 py-[1px] text-[10px] text-accent">
+                          {MISTAKE_REASON_LABEL[r]} ×{g.reasons[r]}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex w-[104px] shrink-0 items-center gap-1.5">
+                    <Bar value={g.value} status={g.status} height={4} />
+                    <span className="w-[30px] shrink-0 text-right text-[10.5px] tabular-nums text-faint">
+                      {Math.round(g.value * 100)}%
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      className="btn btn-ghost h-6 px-1.5 text-[11px] text-accent"
+                      onClick={() => start(g.qs.slice(0, 4).map((i) => i.q))}
+                    >
+                      重做 {Math.min(4, g.qs.length)} 题
+                    </button>
+                    <button
+                      className="btn btn-ghost h-6 px-1.5 text-[11px] text-muted"
+                      onClick={() => {
+                        const prev = reviews[g.id];
+                        setReview(g.id, {
+                          node: g.id,
+                          due: Date.now() - 1000,
+                          interval: 1,
+                          reps: prev?.reps ?? 0,
+                          lastAt: Date.now(),
+                        });
+                        flash(`「${g.title}」已塞进今天的复习队列`);
+                      }}
+                    >
+                      <Icon name="repeat" size={11} />
+                      塞回复习
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <Empty
+            icon="layers"
+            title="这个分类下没有能按知识点归的错题"
+            hint="换个分类看看，或者去诊断里把新的断层探出来。"
+          />
+        )
+      ) : filtered.length ? (
         <div className="card divide-y divide-line p-0">
           {filtered.map((it) => {
             const node = NODE_MAP.get(it.q.node);

@@ -75,6 +75,28 @@ const reasonKept = await page.locator('.card.divide-y span:has-text("概念不�
 console.log('note persisted after reload:', stillThere > 0, '| reason persisted:', reasonKept > 0);
 await page.screenshot({ path: 'shots/mistakes/3-fixed.png', fullPage: true });
 
+// 按知识点聚合视图
+await page.goto(BASE + '#/mistakes', { waitUntil: 'networkidle' });
+await page.waitForTimeout(600);
+const openTab = page.getByRole('button', { name: /^待订正/ }).first();
+if (await openTab.count()) { await openTab.click(); await page.waitForTimeout(300); }
+await page.getByRole('button', { name: '按知识点' }).click();
+await page.waitForTimeout(600);
+const nodeRows = await page.locator('.card.divide-y > div').count();
+console.log('node groups:', nodeRows);
+await page.screenshot({ path: 'shots/mistakes/4-bynode.png', fullPage: true });
+
+// 从聚合里重做一批
+const redo = page.getByRole('button', { name: /^重做 \d 题$/ }).first();
+if (await redo.count()) {
+  await redo.click();
+  await page.waitForTimeout(700);
+  console.log('quiz opened from node view:', (await page.locator('text=/\\d\\d \\/ \\d\\d/').count()) > 0);
+  await page.getByRole('button', { name: '退出' }).click();
+  await page.waitForTimeout(500);
+  console.log('back to node view:', (await page.getByRole('button', { name: '按知识点' }).count()) > 0);
+}
+
 console.log('--- errors ---');
 console.log(errs.length ? errs.join('\n') : '(none)');
 await browser.close();

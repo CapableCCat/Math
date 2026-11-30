@@ -69,7 +69,7 @@ src/
     stats.ts           连击、正确率、每日分桶
   store/               zustand + IndexedDB（失败退回 localStorage）
   components/          Shell / 知识图谱 / 答题卡 / 公式渲染 / 通用 UI
-  pages/               总览 / 知识树 / 节点 / 诊断 / 复习 / 错题 / 统计 / 设置 / 引导
+  pages/               总览 / 知识树 / 节点 / 今天这一串 / 诊断 / 复习 / 错题 / 统计 / 设置 / 引导
   ai/                  预留的 AI 接口（见下）
 scripts/
   validate.ts          内容体检
