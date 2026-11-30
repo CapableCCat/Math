@@ -1,0 +1,212 @@
+import { create } from 'zustand';
+import { clearPersist, loadPersist, savePersist } from './db';
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_PERSIST,
+  type Attempt,
+  type AttemptMode,
+  type MistakeMeta,
+  type PersistShape,
+  type QuestionFlag,
+  type ReviewState,
+  type SelfLevel,
+  type SessionRecord,
+  type Settings,
+} from '../engine/types';
+
+const uid = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function queueSave(data: PersistShape) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    void savePersist(data);
+  }, 300);
+}
+
+function mergePersist(raw: unknown): PersistShape {
+  const base: PersistShape = {
+    ...EMPTY_PERSIST,
+    settings: { ...DEFAULT_SETTINGS },
+  };
+  if (!raw || typeof raw !== 'object') return base;
+  const r = raw as Partial<PersistShape>;
+  return {
+    version: r.version ?? 2,
+    settings: { ...base.settings, ...(r.settings ?? {}) },
+    attempts: Array.isArray(r.attempts) ? r.attempts : [],
+    reviews: r.reviews ?? {},
+    selfAssess: r.selfAssess ?? {},
+    notes: r.notes ?? {},
+    sessions: Array.isArray(r.sessions) ? r.sessions : [],
+    flags: r.flags ?? {},
+    mistakes: r.mistakes ?? {},
+    snapshots: r.snapshots ?? {},
+  };
+}
+
+export interface RecordAttemptInput {
+  qid: string;
+  node: string;
+  correct: boolean;
+  chosen: string;
+  mode: AttemptMode;
+  elapsed?: number;
+}
+
+export interface AppStore {
+  ready: boolean;
+  data: PersistShape;
+  init: () => Promise<void>;
+  recordAttempt: (input: RecordAttemptInput) => Attempt;
+  setSelfAssess: (node: string, level: SelfLevel) => void;
+  clearSelfAssess: (node: string) => void;
+  saveNote: (node: string, text: string) => void;
+  finishSession: (rec: Omit<SessionRecord, 'id'>) => void;
+  patchSettings: (patch: Partial<Settings>) => void;
+  setTrack: (track: Settings['track']) => void;
+  setReview: (node: string, state: ReviewState) => void;
+  flagQuestion: (qid: string, flag: QuestionFlag) => void;
+  unflagQuestion: (qid: string) => void;
+  setMistake: (qid: string, patch: Partial<MistakeMeta> | null) => void;
+  resetAll: () => Promise<void>;
+  importData: (json: string) => { ok: boolean; message: string };
+}
+
+export const useApp = create<AppStore>((set, get) => ({
+  ready: false,
+  data: { ...EMPTY_PERSIST, settings: { ...DEFAULT_SETTINGS } },
+
+  init: async () => {
+    const raw = await loadPersist();
+    set({ data: mergePersist(raw), ready: true });
+  },
+
+  recordAttempt: (input) => {
+    const attempt: Attempt = {
+      id: uid(),
+      qid: input.qid,
+      node: input.node,
+      correct: input.correct,
+      chosen: input.chosen,
+      ts: Date.now(),
+      mode: input.mode,
+      elapsed: input.elapsed,
+    };
+    set((s) => ({ data: { ...s.data, attempts: [...s.data.attempts, attempt] } }));
+    queueSave(get().data);
+    return attempt;
+  },
+
+  clearSelfAssess: (node) => {
+    set((s) => {
+      const next = { ...s.data.selfAssess };
+      delete next[node];
+      return { data: { ...s.data, selfAssess: next } };
+    });
+    queueSave(get().data);
+  },
+  setSelfAssess: (node, level) => {
+    set((s) => {
+      const list = s.data.selfAssess[node] ?? [];
+      return {
+        data: {
+          ...s.data,
+          selfAssess: { ...s.data.selfAssess, [node]: [...list, { level, at: Date.now() }] },
+        },
+      };
+    });
+    queueSave(get().data);
+  },
+
+  saveNote: (node, text) => {
+    set((s) => ({
+      data: { ...s.data, notes: { ...s.data.notes, [node]: { text, updatedAt: Date.now() } } },
+    }));
+    queueSave(get().data);
+  },
+
+  finishSession: (rec) => {
+    set((s) => ({
+      data: { ...s.data, sessions: [...s.data.sessions, { ...rec, id: uid() }].slice(-300) },
+    }));
+    queueSave(get().data);
+  },
+
+  patchSettings: (patch) => {
+    set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, ...patch } } }));
+    queueSave(get().data);
+  },
+
+  setTrack: (track) => {
+    set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, track } } }));
+    queueSave(get().data);
+  },
+
+  setReview: (node, state) => {
+    set((s) => ({
+      data: { ...s.data, reviews: { ...s.data.reviews, [node]: { ...state, node } } },
+    }));
+    queueSave(get().data);
+  },
+
+  flagQuestion: (qid, flag) => {
+    set((s) => {
+      const list = s.data.flags[qid] ?? [];
+      if (list.includes(flag)) return s;
+      return { data: { ...s.data, flags: { ...s.data.flags, [qid]: [...list, flag] } } };
+    });
+    queueSave(get().data);
+  },
+
+  unflagQuestion: (qid) => {
+    set((s) => {
+      const next = { ...s.data.flags };
+      delete next[qid];
+      return { data: { ...s.data, flags: next } };
+    });
+    queueSave(get().data);
+  },
+
+  setMistake: (qid, patch) => {
+    set((s) => {
+      const next = { ...s.data.mistakes };
+      if (patch === null) {
+        delete next[qid];
+      } else {
+        const prev = next[qid];
+        const merged: MistakeMeta = { ...prev, ...patch, at: Date.now() };
+        // 去掉显式置空的字段，避免存一堆 undefined
+        if (merged.reason === undefined) delete merged.reason;
+        if (merged.note === undefined) delete merged.note;
+        next[qid] = merged;
+      }
+      return { data: { ...s.data, mistakes: next } };
+    });
+    queueSave(get().data);
+  },
+
+  resetAll: async () => {
+    await clearPersist();
+    set({ data: { ...EMPTY_PERSIST, settings: { ...DEFAULT_SETTINGS } } });
+    queueSave(get().data);
+  },
+
+  importData: (json) => {
+    try {
+      const parsed = JSON.parse(json);
+      const merged = mergePersist(parsed);
+      if (!merged.attempts.length && !merged.sessions.length && !Object.keys(merged.notes).length) {
+        return { ok: false, message: '文件里没有可导入的学习数据' };
+      }
+      set({ data: merged });
+      queueSave(get().data);
+      return { ok: true, message: `已导入 ${merged.attempts.length} 条作答记录` };
+    } catch {
+      return { ok: false, message: '解析失败：不是有效的 JSON 备份' };
+    }
+  },
+}));
