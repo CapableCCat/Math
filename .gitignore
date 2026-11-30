@@ -1,0 +1,24 @@
+# 依赖与产物
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# TS 增量构建缓存
+*.tsbuildinfo
+
+# 个人笔记（不进仓库）
+docs/豆包.md
+
+# 截图与验收产物（可重新生成）
+shots/
+playwright-report/
+test-results/
+
+# 编辑器 / 系统
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
