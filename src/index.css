@@ -1,0 +1,453 @@
+@import 'tailwindcss';
+
+/* ── 主题令牌 ──
+   亮色与暗色都写在 :root / [data-theme='dark'] 上，
+   @theme 里只做一层「语义名 → 变量」的映射，
+   这样组件里只认 paper / ink / accent 这些名字，不关心当前是哪种主题。 */
+:root {
+  --paper: #faf7f0;
+  --paper-2: #f2ecdf;
+  --card: #fffdf8;
+  --ink: #1a1815;
+  --ink-2: #3b362e;
+  --muted: #6e675c;
+  --faint: #9a9285;
+  --line: #e3dbcb;
+  --line-2: #cfc3ac;
+
+  --accent: #2c4a6e;
+  --accent-soft: #e6ecf3;
+  --accent-deep: #24405f;
+  --seal: #a64b37;
+  --seal-soft: #f6e4de;
+  --seal-line: #e3c5bb;
+  --moss: #4a6b4f;
+  --moss-soft: #e2ece2;
+  --moss-line: #c6d8c8;
+  --amber: #b0801f;
+  --amber-soft: #f7eed6;
+  --amber-line: #e6d3a6;
+  --accent-line: #c9d6e4;
+
+  /* 进度条 / 热力格 / 骨架 */
+  --track: #e8e0d0;
+  --track-2: #eee7d8;
+  --track-3: #e0d6c4;
+
+  /* 掌握度四态 */
+  --st-solid: #4a6b4f;
+  --st-learning: #b0801f;
+  --st-weak: #a64b37;
+  --st-unknown: #9a9285;
+  --st-solid-bg: #eef4ee;
+  --st-learning-bg: #fdf6e6;
+  --st-weak-bg: #fbeee9;
+  --st-unknown-bg: #fdfbf4;
+
+  /* 知识图谱 */
+  --graph-dot: #e7dfd0;
+  --graph-edge: #d9cfba;
+  --graph-edge-weak: #c89a8b;
+  --graph-edge-on: #2c4a6e;
+  --graph-node: #fffdf8;
+  --graph-ink: #2a2721;
+  --graph-shadow: rgba(26, 24, 21, 0.05);
+
+  --overlay: rgba(26, 24, 21, 0.34);
+  --scroll-thumb: #d8cfbd;
+  --scroll-thumb-2: #c3b7a0;
+  --glow-1: rgba(44, 74, 110, 0.05);
+  --glow-2: rgba(166, 75, 55, 0.04);
+  --hover-tint: rgba(26, 24, 21, 0.05);
+}
+
+/* 暗色不是简单反相：底是暖黑，卡片比底略亮，强调色整体提亮，
+   状态色换成「深底上能看清」的版本，避免深底上发灰。 */
+[data-theme='dark'] {
+  --paper: #131210;
+  --paper-2: #1a1916;
+  --card: #1d1c18;
+  --ink: #ece6d9;
+  --ink-2: #cdc5b6;
+  --muted: #a8a091;
+  --faint: #948c7e;
+  --line: #2f2c25;
+  --line-2: #46422f;
+
+  --accent: #8fb2d8;
+  --accent-soft: #1c2836;
+  --accent-deep: #a8c5e4;
+  --seal: #d98a72;
+  --seal-soft: #33211b;
+  --seal-line: #4a2f26;
+  --moss: #8eba95;
+  --moss-soft: #1d2b22;
+  --moss-line: #33462f;
+  --amber: #d5aa5c;
+  --amber-soft: #2e2616;
+  --amber-line: #4a3b1c;
+  --accent-line: #2b3d52;
+
+  --track: #2b2820;
+  --track-2: #322f27;
+  --track-3: #3a362c;
+
+  --st-solid: #8eba95;
+  --st-learning: #d5aa5c;
+  --st-weak: #d98a72;
+  --st-unknown: #8f887a;
+  --st-solid-bg: #1d2b22;
+  --st-learning-bg: #2e2616;
+  --st-weak-bg: #30201b;
+  --st-unknown-bg: #211f1a;
+
+  --graph-dot: #454034;
+  --graph-edge: #3b372c;
+  --graph-edge-weak: #6d4a40;
+  --graph-edge-on: #8fb2d8;
+  --graph-node: #211f1a;
+  --graph-ink: #d8d0c1;
+  --graph-shadow: rgba(0, 0, 0, 0.4);
+
+  --overlay: rgba(0, 0, 0, 0.62);
+  --scroll-thumb: #3a362c;
+  --scroll-thumb-2: #4c4738;
+  --glow-1: rgba(143, 178, 216, 0.07);
+  --glow-2: rgba(217, 138, 114, 0.05);
+  --hover-tint: rgba(236, 230, 217, 0.07);
+}
+
+@theme {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-seal: var(--seal);
+  --color-seal-soft: var(--seal-soft);
+  --color-moss: var(--moss);
+  --color-moss-soft: var(--moss-soft);
+  --color-moss-line: var(--moss-line);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-line: var(--amber-line);
+  --color-accent-line: var(--accent-line);
+  --color-seal-line: var(--seal-line);
+
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia,
+    'Times New Roman', serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC',
+    'Hiragino Sans GB', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'SF Mono', monospace;
+
+  --radius-card: 3px;
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.7;
+    font-feature-settings: 'tnum';
+    -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 12% -8%, var(--glow-1), transparent 60%),
+      radial-gradient(900px 500px at 92% 0%, var(--glow-2), transparent 55%);
+    background-attachment: fixed;
+    color-scheme: light;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--paper);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border-radius: 99px;
+    border: 3px solid var(--color-paper);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scroll-thumb-2);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  button {
+    font-family: inherit;
+  }
+
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+  }
+
+  .label {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-faint);
+    font-weight: 500;
+  }
+
+  .hairline {
+    border-color: var(--color-line);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 2px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-card);
+    color: var(--color-ink);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease,
+      transform 0.1s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: var(--color-paper-2);
+    border-color: var(--color-line-2);
+  }
+  .btn:active {
+    transform: translateY(0.5px);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: #fffdf8;
+  }
+  .btn-primary {
+    color: var(--paper);
+  }
+  .btn-primary:hover {
+    background: var(--accent-deep);
+    border-color: var(--accent-deep);
+  }
+
+  .btn-danger {
+    color: var(--color-seal);
+    border-color: var(--seal-line);
+  }
+  .btn-danger:hover {
+    background: var(--color-seal-soft);
+  }
+
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+  .btn-ghost:hover {
+    background: var(--hover-tint);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 99px;
+    border: 1px solid var(--color-line);
+    background: var(--color-card);
+    font-size: 12px;
+    color: var(--color-muted);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .chip:hover {
+    border-color: var(--color-line-2);
+    color: var(--color-ink);
+  }
+  .chip[data-active='true'] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .field {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    background: var(--color-card);
+    color: var(--color-ink);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  .field:focus {
+    border-color: var(--color-accent);
+  }
+
+  .prose-math p {
+    margin: 0 0 0.7em;
+  }
+  .prose-math p:last-child {
+    margin-bottom: 0;
+  }
+}
+
+[data-theme='dark'] body {
+  color-scheme: dark;
+}
+
+/* ── KaTeX ── */
+.katex {
+  font-size: 1.04em;
+}
+.katex-display {
+  margin: 0.5em 0;
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.katex-display > .katex {
+  white-space: nowrap;
+}
+
+/* ── 动效 ── */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.fade {
+  animation: fade 0.25s ease both;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(166, 75, 55, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(166, 75, 55, 0);
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .fade,
+  .pulse-ring {
+    animation: none;
+  }
+}
+
+/* 打印友好 */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ── 掌握度药丸：四种状态各一套底色/描边/字色 ── */
+.status-pill--unknown {
+  background: var(--st-unknown-bg);
+  color: var(--muted);
+  border-color: color-mix(in srgb, var(--st-unknown) 34%, transparent);
+}
+.status-pill--weak {
+  background: var(--st-weak-bg);
+  color: var(--st-weak);
+  border-color: color-mix(in srgb, var(--st-weak) 34%, transparent);
+}
+.status-pill--learning {
+  background: var(--st-learning-bg);
+  color: var(--st-learning);
+  border-color: color-mix(in srgb, var(--st-learning) 34%, transparent);
+}
+.status-pill--solid {
+  background: var(--st-solid-bg);
+  color: var(--st-solid);
+  border-color: color-mix(in srgb, var(--st-solid) 34%, transparent);
+}
+
+/* 难度刻度：亮的那几格用墨色，暗的用分隔线色 */
+.diff-on {
+  background: var(--muted);
+}
+.diff-off {
+  background: var(--line);
+}
