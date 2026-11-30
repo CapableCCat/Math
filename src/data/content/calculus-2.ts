@@ -558,7 +558,7 @@ export const questions: Question[] = [
     id: 'q-c-int-app-3',
     node: 'c-int-app',
     type: 'single',
-    level: 4,
+    level: 3,
     stem: '曲线 $y=\\frac{2}{3}x^{3/2}$ 从 $x=0$ 到 $x=1$ 的弧长是（ ）',
     options: [
       '$\\frac{2}{3}(2\\sqrt2-1)$',
@@ -816,11 +816,11 @@ export const questions: Question[] = [
     also: ['c-multi'],
     type: 'single',
     level: 4,
-    stem: '$\\iint_De^{-y^2}dxdy$，其中 $D$ 由 $0\\le x\\le y$、$0\\le y\\le1$ 确定，值为（ ）',
+    stem: '$\\iint_De^{-y^2}dxdy$，其中 $D$ 是由直线 $y=x$、$y=1$ 与 $y$ 轴围成的区域，值为（ ）',
     options: ['$\\frac{1-e^{-1}}{2}$', '$1-e^{-1}$', '$\\frac{e^{-1}}{2}$', '$\\frac{1}{2}$'],
     answer: 'A',
     explain:
-      '先对 $y$ 积分时原函数不是初等函数，交换次序后先对 $x$ 积分：$0\\le y\\le1$、$0\\le x\\le y$，原式 $=\\int_0^1dy\\int_0^ye^{-y^2}dx=\\int_0^1ye^{-y^2}dy=\\frac{1-e^{-1}}{2}$。选 B 是内层积分后漏掉了因子 $\\frac{1}{2}$；看到「积不出」就先想换序。',
+      '先把区域写成 $0\\le x\\le y\\le1$。对被积函数来说，先对 $y$ 积不出初等原函数，所以换成先对 $x$ 积：原式 $=\\int_0^1dy\\int_0^ye^{-y^2}dx=\\int_0^1ye^{-y^2}dy=\\frac{1-e^{-1}}{2}$。选 B 是内层积分后漏掉了因子 $\\frac{1}{2}$；看到「积不出」就先想换序。',
     hint: '$e^{-y^2}$ 没有初等原函数，试着先对 $x$ 积。',
     tags: ['综合', '易错'],
   },
