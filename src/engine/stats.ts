@@ -100,3 +100,32 @@ export function bestCorrectRun(attempts: Attempt[]): number {
   }
   return best;
 }
+
+/** 周环比：本周 vs 上周 */
+export interface WeeklyComparison {
+  thisWeek: AccuracyStat;
+  lastWeek: AccuracyStat;
+  change: number; // 百分点变化，thisWeek.rate - lastWeek.rate
+  changePercent: number; // 相对变化百分比
+}
+
+export function weeklyComparison(buckets: DayBucket[]): WeeklyComparison {
+  // buckets 应该至少包含 14 天的数据（本周 + 上周）
+  // 假设 buckets 是按时间顺序排列的，最后 7 天是本周，前面 7 天是上周
+  
+  const thisWeekBuckets = buckets.slice(-7);
+  const lastWeekBuckets = buckets.length >= 14 ? buckets.slice(-14, -7) : [];
+  
+  const calculateStat = (bs: DayBucket[]): AccuracyStat => {
+    const answered = bs.reduce((sum, b) => sum + b.answered, 0);
+    const correct = bs.reduce((sum, b) => sum + b.correct, 0);
+    return { answered, correct, rate: answered ? correct / answered : 0 };
+  };
+  
+  const thisWeek = calculateStat(thisWeekBuckets);
+  const lastWeek = calculateStat(lastWeekBuckets);
+  const change = thisWeek.rate - lastWeek.rate;
+  const changePercent = lastWeek.rate > 0 ? (change / lastWeek.rate) * 100 : (thisWeek.rate > 0 ? 100 : 0);
+  
+  return { thisWeek, lastWeek, change, changePercent };
+}

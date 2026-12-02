@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { BRANCH_META, BRANCHES, NODES, STAGE_META, STAGES } from '../data';
 import { STATUS_LABEL, type NodeStatus } from '../engine/mastery';
-import { accuracy, bestCorrectRun, dailyBuckets, streakInfo } from '../engine/stats';
+import { accuracy, bestCorrectRun, dailyBuckets, streakInfo, weeklyComparison } from '../engine/stats';
 import { fmtRelative, DAY_MS, weekdayCN } from '../engine/time';
 import { useApp } from '../store';
 import { useMastery, useTrackStatus } from '../store/hooks';
@@ -23,6 +23,7 @@ export function StatsPage() {
   const acc = useMemo(() => accuracy(attempts), [attempts]);
   const streak = useMemo(() => streakInfo(attempts), [attempts]);
   const bestRun = useMemo(() => bestCorrectRun(attempts), [attempts]);
+  const weekly = useMemo(() => weeklyComparison(buckets), [buckets]);
   const maxBucket = Math.max(1, ...buckets.map((b) => b.answered));
 
   const byStatus = useMemo(() => {
@@ -118,6 +119,29 @@ export function StatsPage() {
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-amber/70" />50–80%</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-seal/60" />&lt;50%</span>
             <span className="ml-auto">最长连对 {bestRun} 题</span>
+          </div>
+        </section>
+
+        {/* 周环比 */}
+        <section className="card p-4 lift">
+          <SectionHead label="本周 vs 上周" title="周环比" />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <div className="text-[11px] text-faint">本周</div>
+              <div className="mt-1 text-lg font-semibold">{Math.round(weekly.thisWeek.rate * 100)}%</div>
+              <div className="text-[10px] text-muted">{weekly.thisWeek.correct}/{weekly.thisWeek.answered}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-faint">上周</div>
+              <div className="mt-1 text-lg font-semibold text-muted">{Math.round(weekly.lastWeek.rate * 100)}%</div>
+              <div className="text-[10px] text-muted">{weekly.lastWeek.correct}/{weekly.lastWeek.answered}</div>
+            </div>
+          </div>
+          <div className="mt-3 border-t border-line pt-2.5">
+            <div className={clsx('text-center text-[13px] font-semibold', weekly.change > 0 ? 'text-moss' : weekly.change < 0 ? 'text-seal' : 'text-ink')}>
+              {weekly.change > 0 ? '↑' : weekly.change < 0 ? '↓' : '→'} {Math.abs(weekly.change * 100).toFixed(1)} 百分点
+              {weekly.changePercent !== Infinity ? ` (${weekly.changePercent > 0 ? '+' : ''}${weekly.changePercent.toFixed(0)}%)` : ''}
+            </div>
           </div>
         </section>
 
