@@ -40,20 +40,25 @@ export async function loadPersist(): Promise<PersistShape | null> {
   return null;
 }
 
-export async function savePersist(state: PersistShape): Promise<void> {
+/** 存储结果：idb = IndexedDB 成功；ls = 降级到 localStorage；failed = 两者均失败 */
+export type SaveMode = 'idb' | 'ls' | 'failed';
+
+export async function savePersist(state: PersistShape): Promise<SaveMode> {
   if (!idbBroken) {
     try {
       const d = await db();
       await d.put(STORE, state, KEY);
-      return;
+      return 'idb';
     } catch {
       idbBroken = true;
     }
   }
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(state));
+    return 'ls';
   } catch {
-    /* 存储写满或被禁用时静默失败，界面仍可继续用 */
+    // 存储写满或被禁用（隐身模式等），通知调用方
+    return 'failed';
   }
 }
 

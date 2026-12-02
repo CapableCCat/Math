@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { clearPersist, loadPersist, savePersist } from './db';
+import { clearPersist, loadPersist, savePersist, type SaveMode } from './db';
 import {
   DEFAULT_SETTINGS,
   EMPTY_PERSIST,
@@ -20,10 +20,10 @@ const uid = () =>
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-function queueSave(data: PersistShape) {
+function queueSave(data: PersistShape, onResult?: (mode: SaveMode) => void) {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    void savePersist(data);
+    void savePersist(data).then((mode) => onResult?.(mode));
   }, 300);
 }
 
@@ -61,6 +61,8 @@ export interface RecordAttemptInput {
 
 export interface AppStore {
   ready: boolean;
+  /** true 表示最近一次存储写入失败（IDB + localStorage 双失败），需向用户提示 */
+  saveError: boolean;
   data: PersistShape;
   init: () => Promise<void>;
   recordAttempt: (input: RecordAttemptInput) => Attempt;
@@ -74,18 +76,28 @@ export interface AppStore {
   flagQuestion: (qid: string, flag: QuestionFlag) => void;
   unflagQuestion: (qid: string) => void;
   setMistake: (qid: string, patch: Partial<MistakeMeta> | null) => void;
+  dismissSaveError: () => void;
   resetAll: () => Promise<void>;
   importData: (json: string) => { ok: boolean; message: string };
 }
 
-export const useApp = create<AppStore>((set, get) => ({
-  ready: false,
-  data: { ...EMPTY_PERSIST, settings: { ...DEFAULT_SETTINGS } },
+export const useApp = create<AppStore>((set, get) => {
+  // 统一的存储调用：失败时把 saveError 置为 true，恢复后自动清除
+  const save = () =>
+    queueSave(get().data, (mode) => {
+      if (mode === 'failed') set({ saveError: true });
+      else if (get().saveError) set({ saveError: false });
+    });
 
-  init: async () => {
-    const raw = await loadPersist();
-    set({ data: mergePersist(raw), ready: true });
-  },
+  return {
+    ready: false,
+    saveError: false,
+    data: { ...EMPTY_PERSIST, settings: { ...DEFAULT_SETTINGS } },
+
+    init: async () => {
+      const raw = await loadPersist();
+      set({ data: mergePersist(raw), ready: true });
+    },
 
   recordAttempt: (input) => {
     const attempt: Attempt = {
@@ -99,7 +111,7 @@ export const useApp = create<AppStore>((set, get) => ({
       elapsed: input.elapsed,
     };
     set((s) => ({ data: { ...s.data, attempts: [...s.data.attempts, attempt] } }));
-    queueSave(get().data);
+    save();
     return attempt;
   },
 
@@ -109,7 +121,7 @@ export const useApp = create<AppStore>((set, get) => ({
       delete next[node];
       return { data: { ...s.data, selfAssess: next } };
     });
-    queueSave(get().data);
+    save();
   },
   setSelfAssess: (node, level) => {
     set((s) => {
@@ -121,38 +133,38 @@ export const useApp = create<AppStore>((set, get) => ({
         },
       };
     });
-    queueSave(get().data);
+    save();
   },
 
   saveNote: (node, text) => {
     set((s) => ({
       data: { ...s.data, notes: { ...s.data.notes, [node]: { text, updatedAt: Date.now() } } },
     }));
-    queueSave(get().data);
+    save();
   },
 
   finishSession: (rec) => {
     set((s) => ({
       data: { ...s.data, sessions: [...s.data.sessions, { ...rec, id: uid() }].slice(-300) },
     }));
-    queueSave(get().data);
+    save();
   },
 
   patchSettings: (patch) => {
     set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, ...patch } } }));
-    queueSave(get().data);
+    save();
   },
 
   setTrack: (track) => {
     set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, track } } }));
-    queueSave(get().data);
+    save();
   },
 
   setReview: (node, state) => {
     set((s) => ({
       data: { ...s.data, reviews: { ...s.data.reviews, [node]: { ...state, node } } },
     }));
-    queueSave(get().data);
+    save();
   },
 
   flagQuestion: (qid, flag) => {
@@ -161,7 +173,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (list.includes(flag)) return s;
       return { data: { ...s.data, flags: { ...s.data.flags, [qid]: [...list, flag] } } };
     });
-    queueSave(get().data);
+    save();
   },
 
   unflagQuestion: (qid) => {
@@ -170,7 +182,7 @@ export const useApp = create<AppStore>((set, get) => ({
       delete next[qid];
       return { data: { ...s.data, flags: next } };
     });
-    queueSave(get().data);
+    save();
   },
 
   setMistake: (qid, patch) => {
@@ -188,13 +200,17 @@ export const useApp = create<AppStore>((set, get) => ({
       }
       return { data: { ...s.data, mistakes: next } };
     });
-    queueSave(get().data);
+    save();
+  },
+
+  dismissSaveError: () => {
+    set({ saveError: false });
   },
 
   resetAll: async () => {
     await clearPersist();
     set({ data: { ...EMPTY_PERSIST, settings: { ...DEFAULT_SETTINGS } } });
-    queueSave(get().data);
+    save();
   },
 
   importData: (json) => {
@@ -205,10 +221,11 @@ export const useApp = create<AppStore>((set, get) => ({
         return { ok: false, message: '文件里没有可导入的学习数据' };
       }
       set({ data: merged });
-      queueSave(get().data);
+      save();
       return { ok: true, message: `已导入 ${merged.attempts.length} 条作答记录` };
     } catch {
       return { ok: false, message: '解析失败：不是有效的 JSON 备份' };
     }
-  },
-}));
+  }
+};
+});

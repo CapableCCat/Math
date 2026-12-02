@@ -87,6 +87,8 @@ export function Shell() {
   const attempts = useApp((s) => s.data.attempts);
   const track = useTrack();
   const mastery = useMastery();
+  const saveError = useApp((s) => s.saveError);
+  const dismissSaveError = useApp((s) => s.dismissSaveError);
   const [today, setToday] = useState(() => new Date());
 
   useEffect(() => {
@@ -195,6 +197,24 @@ export function Shell() {
             </div>
           </div>
         </header>
+
+        {saveError && (
+          <div className="border-b border-line bg-red-50/50 dark:bg-red-950/20">
+            <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4 px-4 py-3 lg:px-9">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Icon name="alert" size={16} className="shrink-0 text-orange-500" />
+                <span className="text-[13px] text-ink-2">数据保存到本地失败，请检查存储空间或稍后重试</span>
+              </div>
+              <button
+                onClick={() => dismissSaveError()}
+                className="btn btn-ghost h-6 w-6 shrink-0 p-0"
+                aria-label="关闭"
+              >
+                <Icon name="close" size={14} className="text-muted" />
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="mx-auto max-w-[1180px] px-4 py-5 lg:px-9 lg:py-7">
           <Outlet />
