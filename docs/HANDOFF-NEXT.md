@@ -1,4 +1,4 @@
-# 新对话交接 · 2026-11-30 22:30
+# 新对话交接 · 2026-12-02 13:44
 
 这份文档是写给**下一个对话**的：你接手时先读完它，就知道这个项目是什么、做到哪、哪里不能碰、下一步该干什么。旧的 `docs/HANDOFF.md` 是功能状态清单（已有什么 / 还缺什么），这份是「上下文 + 交接」。
 
@@ -10,7 +10,7 @@
 
 核心不是题库，是**依赖图 + 诊断**：97 个知识点连成一张有向无环图，用少量题探你断在哪一层，然后顺着依赖链补，再按间隔重复复习。
 
-- 代码：`E:\Project\Own Project\Math`，远程 `git@github.com:CapableCCat/Math.git`，分支 `main`，**HEAD `ca5fe2b`，工作区干净，已推送**。
+- 代码：`E:\\Project\\Own Project\\Math`，远程 `git@github.com:CapableCCat/Math.git`，分支 `main`，**HEAD `ca5fe2b`，工作区干净，已推送**。
 - 题库 **768 道**，97 节点，6 学段，10 板块，全部人工编写 + 脚本体检通过。
 - 单测 23 个全绿；`tsc` / `build` / `e2e` / 暗色截图 / 离线验证全通过。
 - 用户是项目所有者和唯一使用者，非程序员背景，会中文提需求，**倾向「你先做，遇到问题再问」**。
@@ -53,19 +53,20 @@ src/
     mastery.ts        掌握度公式（见下）
     srs.ts            间隔重复
     recommend.ts      断层排序 gapReport、前沿候选 frontierCandidates、今日计划 buildDailyPlan
+                      repairPath() 已实现（按依赖顺序排列待补节点），但尚未接 UI
     diagnostic.ts     四种出题策略 + 答错追问前置
     mistakes.ts       错题聚合 collectWrongItems / isCorrected / remainingToFix
     stats.ts          连击、正确率、日桶
     time.ts           日期格式化
   store/
     index.ts          zustand 单一 data: PersistShape + 所有 action
-    db.ts             IndexedDB（失败降级 localStorage）
+    db.ts             IndexedDB（失败降级 localStorage，失败静默——尚无用户提示）
     hooks.ts          useMastery / usePlan / useTrack / usePersist
   components/
     Shell.tsx         侧栏 + 顶栏 + 移动端底部导航 + pageMeta 标题映射
     KnowledgeGraph.tsx  SVG 分层 DAG（自己算布局，没有第三方图库）
-    QuestionCard.tsx  四种题型判分（single/multi/judge/fill）
-    QuizRunner.tsx    队列式答题 + 自适应插前置题
+    QuestionCard.tsx  四种题型判分（single/multi/judge/fill）；judgeAnswer 已 export，尚无单测
+    QuizRunner.tsx    队列式答题 + 自适应插前置题；elapsed 耗时已记录但界面未展示
     MathText.tsx      $...$ / $$...$$ 走 KaTeX；autoMath 兜底裸 LaTeX
     ui.tsx            StatusPill / Ring / Bar / Difficulty / Modal / Empty ...
     ThemeToggle.tsx   三态主题按钮
@@ -74,6 +75,8 @@ src/
   ai/provider.ts      AI 讲解接口占位，未接任何模型
 ```
 
+**已知死字段**：`PersistShape.snapshots` 在类型里存在、`EMPTY_PERSIST` 里初始化，但全库从未写入，是留给「每日快照成长曲线」功能的占位，尚未落地。
+
 ---
 
 ## 三、必须知道的不变量与坑（这些踩过）
@@ -81,13 +84,14 @@ src/
 1. **掌握度不是开关**：`value = (Σw·correct + 0.5×1.5) / (Σw + 1.5)`，`w = exp(-age/100天)`；`also` 节点按 0.45 权重折算；自评 3 分会抬到 ≥0.72、1 分压到 ≤0.4；45 天没碰最多衰减 0.22。改公式要同步 `tests/engine.test.ts`。
 2. **没有证据 ≠ 不会**：`statusOf(value, evidence, solidAt)` 里 `evidence=false` 一律 `unknown`，界面显示「未测」而不是 50%。
 3. **Session 必须冻结**：`/session` 在 `begin()` 里 `setFrozen(liveSteps)`。不冻结的话，答题改变掌握度 → `buildDailyPlan` 重算 → 步骤内容中途换掉（这个 bug 修过，别改回去）。
-4. **Session 的每一步只能有一个节点**：`Step.node` 被 `setReview` / 掌握度 delta 复用。所以「清错题」步只取错题最多的**那个**节点，不混节点。
+4. **Session 的每一步只能有一个节点**：`Step.node` 被 `setReview` / 掌握度 delta 复用。所以「清错题」步只取错题最多的**那个**节点，不混节点。若要扩展 repairPath 多节点进 Session，必须先重新审查这个约束。
 5. **SVG 不能写 `fill="var(--x)"`**：必须 `style={{ fill: 'var(--x)' }}`。主题换色靠 CSS 变量，`.tsx` 里不要出现十六进制颜色（曾经有 40 处，已清理）。
 6. **TS 7 的单文件检查**：`npx tsc --noEmit <file>` 在有 tsconfig 的仓库里会报 `TS5112` 且退出码可能是 0，**必须加 `--ignoreConfig`** 才是真检查。全量检查用 `npx tsc --noEmit -p tsconfig.json`。
 7. **`src/data/index.ts` 用了 `import.meta.glob`**，Node 脚本里 import 它会炸。所以 `scripts/validate.ts` / `scripts/seed.ts` 自己扫目录 + 动态 import 内容模块。
 8. **错题不单独存**：由 `collectWrongItems(attempts, mistakes)` 现算；订正判据 = 手动标记 或 末尾连对 2 次（`CORRECT_STREAK_TO_FIX`）。改判据会改变所有历史数据的显示。
 9. **题库只新增文件，不改老文件**：多 agent 并行写内容时靠这条避免冲突；`content/index.ts` 自动聚合。
 10. **PWA 缓存**：改完要 `npm run build` 才会更新 `dist/sw.js`；dev 模式下没有 SW，别在 dev 里测离线。
+11. **数据版本号没有迁移链**：`mergePersist` 里写死 `version: r.version ?? 2`，没有按版本号执行迁移的逻辑。如果结构变化，必须手写 migration step，不能只靠 `?? defaultValue` 兜底。
 
 ---
 
@@ -123,26 +127,50 @@ node scripts/e2e.mjs                  # 真浏览器走一遍（需 dev 在 5183
 
 截图都落在 `shots/`（已 gitignore，可随时重跑）。
 
+> **注意**：e2e 脚本硬编码了本机 Edge（`channel: 'msedge'`）和端口 5183，在 CI（Linux）里跑不起来。若要加 CI e2e，需要改成通过环境变量 `BROWSER` 和 `PORT` 控制。
+
 ---
 
 ## 五、还没做 / 明确缺的（按建议优先级）
 
-1. **AI 讲解没接**。`src/ai/provider.ts` 只有接口（`explainQuestion` 未接模型时返回 null）。要接的话：节点页解析下面、「答错了」下面各加一个「换个讲法」按钮，接 OpenAI 兼容接口即可，注意**不能把整份题库发出去**，只发当前这一道。
-2. **原生封装没做**。PWA 已可安装到桌面/手机；Tauri/Electron/Capacitor 三条路线的配置要点在 `docs/desktop.md`，本机没有 Rust，未验证。
-3. **多设备同步没有**。目前靠导出/导入 JSON。要做就得引入后端或 WebDAV，与「不联网」的定位冲突，先别急。
-4. **证明题、计算过程题判不了**，只支持四种客观题型。这是设计边界，不是 bug（设置页「关于」里写明了）。
-5. **移动端只做了布局适配**，没做过真机手势测试；图谱在手机上偏挤。
-6. **没有 CI**。仓库是公开的，但没有 GitHub Actions；想加就三步：install → 五个验收命令里的前四个（e2e 需要浏览器，可跳过或装 playwright）。
-7. **题库题型分布不均**：fill 题偏少（判分容错刚加），高级题的解析偏长，仍在 50–150 字区间但读起来密。
-8. **统计页缺「时间维度趋势」**：只有 30 天柱状和滚动正确率，没有周环比。
+### 功能缺口
+
+1. **AI 讲解没接**（P1）。`src/ai/provider.ts` 只有接口（`explainQuestion` 未接模型时返回 null）。要接的话：节点页答错后、错题本每题下方各加一个「AI 解释」入口，接 OpenAI 兼容接口，注意**不能把整份题库发出去**，只发当前这一道；密钥 / 地址在设置里配置。
+2. **错题补漏路径未闭环**（P1）。`repairPath()` 在 `src/engine/recommend.ts` 末尾已实现，但无任何 UI 调用。错题的知识点视图里检测到了前置薄弱（`upstreamWeak`），只显示标记，没有跳转动作。最小改动：加「去补前置」按钮，跳 `/node/:prereqId`。
+3. **`snapshots` 是死字段**（P1）。`PersistShape.snapshots` 全库从未写入，是「每日掌握度快照→成长曲线」的占位。要么在 `finishSession` 时写入并在统计页画折线，要么删掉这个字段（需版本号升 3 + migration）。
+4. **没有 CI**（P1）。仓库是公开的，但没有 GitHub Actions；想加就三步：install → tsc + validate + vitest + build（e2e 因本机 Edge 依赖暂跳过）。
+5. **原生封装没做**（P3）。PWA 已可安装到桌面/手机；Tauri/Electron/Capacitor 三条路线的配置要点在 `docs/desktop.md`，本机没有 Rust，未验证。
+6. **多设备同步没有**（搁置）。目前靠导出/导入 JSON。要做就得引入后端或 WebDAV，与「不联网」的定位冲突，先别急。
+7. **证明题、计算过程题判不了**（设计边界）。只支持四种客观题型，设置页「关于」里写明了，不是 bug。
+
+### 性能与稳定性
+
+8. **IndexedDB 降级时无用户提示**（P2）。`db.ts` 的 `savePersist` 在 IDB 失败后静默降级 localStorage，localStorage 有 5MB 上限，超限后数据静默丢失，用户完全不知道。需要在写入最终失败时向 Shell 推一个持续性警告。
+9. **`computeMastery` 全量重算**（P2，当前量级无感知，中期隐患）。`useMastery` 的 memo 依赖整个 attempts 数组，每次答题都重算所有历史。几个月后 attempts 累积数千条时开销会明显。
+
+### 用户体验
+
+10. **fill 题偏少**（P3）。全库 768 道：单选 533 / 判断 127 / 填空 106 / 多选 2。原始内容文件（非 extra-*）里填空题只有 3 道，微积分和线代题库几乎全是单选。需补充来自可靠来源的填空题（教材例题、真题），新增到 extra-*.ts，不改旧文件。填空题的 answer 字段必须用 `|` 覆盖等价写法。
+11. **移动端图谱偏挤，LOD 阈值未真机验证**（P3）。双指捏合已实现，但 97 节点在手机窄屏下密集，LOD 切换阈值硬编码，尚未在真机上验过合适与否。
+12. **统计页缺周环比**（P3）。只有 30 天柱状和滚动正确率，没有「本周 vs 上周」的题量和正确率对比。逻辑可以直接基于 `dailyBuckets`，工作量小。
+
+### 可维护性
+
+13. **数据版本无迁移链**（P4）。见第三节第 11 条。
+14. **`elapsed` 记录了但无处展示**（P4）。`Attempt.elapsed`（答题耗时，秒）已记录进 attempts，但统计和错题本都没用到它。慢而对说明在想，快而错说明看错题，有参考价值，目前白存着。
+
+### 测试与文档
+
+15. **`judgeAnswer` 无单测**（P5）。填空容错逻辑（normFill：Unicode 减号 / 全角字符 / `\\left\\right` 等）是刚加的，最容易被扩展时意外破坏，但 `tests/engine.test.ts` 里没有对应用例。`judgeAnswer` 已 export，可直接 import 测。
+16. **e2e 脚本 CI 不兼容**（P5）。见「四」里的注意事项。
 
 ---
 
 ## 六、下一步最值得做的三件事
 
 1. **接 AI 换个讲法**（用户明确期待过，接口已备好，工作量小、感知强）。
-2. **把「错题」真正闭环**：现在清错题步只取一个节点 2 题；可以做成「错题 → 上游节点回读」的跳转（`repairPath` 已经写好但没接 UI）。
-3. **加 CI + 把 e2e 做进 CI**（用 `playwright-core` + 系统 Edge 的写法需要调整，CI 里用官方 chromium）。
+2. **把「错题」真正闭环**：知识点视图里加「去补前置」跳转按钮，把 `repairPath` 接上 UI。
+3. **加 CI**：加一个 `.github/workflows/ci.yml`，push 时自动跑 tsc + validate + vitest + build。
 
 ---
 
@@ -156,7 +184,7 @@ node scripts/e2e.mjs                  # 真浏览器走一遍（需 dev 在 5183
 
 ---
 
-## 八、当前仓库状态（2026-11-30 22:30）
+## 八、当前仓库状态（2026-12-02 13:44）
 
 ```
 ca5fe2b feat(session): start the daily run with the questions you still got wrong
@@ -173,3 +201,4 @@ db080f6 docs: record the question review outcome and add MIT license
 - 许可：MIT（`LICENSE`）。
 - 28 道曾经可疑的题：**已全部逐题复核**，25 道确认无误、3 道已改，结论记在 `docs/HANDOFF.md` 第五节。
 - 没有未提交改动，没有未推送提交。
+- 2026-12-02：通过代码审查整理了 13 项未完成优化点，记录在本文档「五」节（新版，原版更精简）。
