@@ -5,6 +5,7 @@ import { BRANCH_META, NODE_MAP, QUESTION_MAP, QUESTIONS_BY_NODE, STAGE_META } fr
 import type { Question } from '../data/types';
 import type { DiagnosticPlan } from '../engine/diagnostic';
 import { fmtRelative } from '../engine/time';
+import { repairPath } from '../engine/recommend';
 import { collectWrongItems, isCorrected, remainingToFix, type WrongItem as WrongSource } from '../engine/mistakes';
 import { MISTAKE_REASON_LABEL, type MistakeReason } from '../engine/types';
 import { useApp } from '../store';
@@ -93,7 +94,9 @@ export function MistakesPage() {
       .map(([id, g]) => {
         const node = NODE_MAP.get(id);
         const m = mastery.get(id);
-        const upstreamWeak = (node?.prereqs ?? []).some((pid) => (mastery.get(pid)?.value ?? 0.5) < 0.5);
+        const weakPrereqs = (node?.prereqs ?? []).filter((pid) => (mastery.get(pid)?.value ?? 0.5) < 0.5);
+        const upstreamWeak = weakPrereqs.length > 0;
+        const firstWeakPrereq = upstreamWeak ? repairPath(weakPrereqs)[0] : null;
         return {
           id,
           title: node?.title ?? id,
@@ -102,6 +105,7 @@ export function MistakesPage() {
           value: m?.value ?? 0.5,
           status: m?.status ?? ('unknown' as const),
           upstreamWeak,
+          firstWeakPrereq,
           ...g,
           qs: g.qs.sort((a, b) => b.wrong - a.wrong || b.lastAt - a.lastAt),
         };
