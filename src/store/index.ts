@@ -33,18 +33,20 @@ function mergePersist(raw: unknown): PersistShape {
     settings: { ...DEFAULT_SETTINGS },
   };
   if (!raw || typeof raw !== 'object') return base;
-  const r = raw as Partial<PersistShape>;
+  // 迁移链：从低版本逐步升到当前版本（3）
+  // v1→v2 以前无记录；v2→v3：删除 snapshots 死字段
+  const r = raw as Record<string, unknown>;
   return {
-    version: r.version ?? 2,
-    settings: { ...base.settings, ...(r.settings ?? {}) },
-    attempts: Array.isArray(r.attempts) ? r.attempts : [],
-    reviews: r.reviews ?? {},
-    selfAssess: r.selfAssess ?? {},
-    notes: r.notes ?? {},
-    sessions: Array.isArray(r.sessions) ? r.sessions : [],
-    flags: r.flags ?? {},
-    mistakes: r.mistakes ?? {},
-    snapshots: r.snapshots ?? {},
+    version: 3,
+    settings: { ...base.settings, ...(typeof r.settings === 'object' && r.settings ? r.settings as object : {}) },
+    attempts: Array.isArray(r.attempts) ? (r.attempts as PersistShape['attempts']) : [],
+    reviews: (typeof r.reviews === 'object' && r.reviews ? r.reviews : {}) as PersistShape['reviews'],
+    selfAssess: (typeof r.selfAssess === 'object' && r.selfAssess ? r.selfAssess : {}) as PersistShape['selfAssess'],
+    notes: (typeof r.notes === 'object' && r.notes ? r.notes : {}) as PersistShape['notes'],
+    sessions: Array.isArray(r.sessions) ? (r.sessions as PersistShape['sessions']) : [],
+    flags: (typeof r.flags === 'object' && r.flags ? r.flags : {}) as PersistShape['flags'],
+    mistakes: (typeof r.mistakes === 'object' && r.mistakes ? r.mistakes : {}) as PersistShape['mistakes'],
+    // snapshots 字段在 v3 移除；旧数据中若存在会被此处静默丢弃
   };
 }
 

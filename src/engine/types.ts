@@ -99,8 +99,6 @@ export interface PersistShape {
   flags: Record<string, QuestionFlag[]>;
   /** 错题本：错因 / 一句话备注 / 手动订正 */
   mistakes: Record<string, MistakeMeta>;
-  /** 每日快照：用于成长曲线 */
-  snapshots: Record<string, { solid: number; weak: number; answered: number; correct: number }>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -113,7 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const EMPTY_PERSIST: PersistShape = {
-  version: 2,
+  version: 3,
   settings: DEFAULT_SETTINGS,
   attempts: [],
   reviews: {},
@@ -122,5 +120,4 @@ export const EMPTY_PERSIST: PersistShape = {
   sessions: [],
   flags: {},
   mistakes: {},
-  snapshots: {},
 };
