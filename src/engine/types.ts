@@ -86,6 +86,15 @@ export interface Settings {
   hintFirst: boolean;
   /** 诊断/练习时即时给出对错 */
   instantFeedback: boolean;
+  /** AI 讲解提供商 */
+  aiProvider: 'off' | 'deepseek' | 'kimi' | 'gpt' | 'custom';
+  /** AI 讲解配置 */
+  aiConfig: {
+    deepseek?: { key: string };
+    kimi?: { key: string };
+    gpt?: { key: string };
+    custom?: { url: string; key: string; model: string };
+  };
 }
 
 export interface PersistShape {
@@ -108,6 +117,8 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyTarget: 8,
   hintFirst: false,
   instantFeedback: true,
+  aiProvider: 'off',
+  aiConfig: {},
 };
 
 export const EMPTY_PERSIST: PersistShape = {

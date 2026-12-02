@@ -5,6 +5,8 @@ import { MathText } from './MathText';
 import { Icon } from './Icons';
 import { useApp } from '../store';
 import { judgeAnswer } from '../engine/judge';
+import { getExplainProvider } from '../ai/provider';
+import type { ExplainRequest } from '../ai/provider';
 
 export { judgeAnswer } from '../engine/judge';
 
@@ -37,9 +39,13 @@ export function QuestionCard({
   const [submitted, setSubmitted] = useState(false);
   const [hintOpen, setHintOpen] = useState(false);
   const [flagged, setFlagged] = useState(false);
+  const [aiText, setAiText] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiStyle, setAiStyle] = useState<ExplainRequest['style']>('simpler');
   const reported = useRef(false);
   const flagQuestion = useApp((s) => s.flagQuestion);
   const hintsOn = useApp((s) => s.data.settings.hintFirst);
+  const aiProvider = useApp((s) => s.data.settings.aiProvider);
 
   const correct = useMemo(() => (submitted ? judgeAnswer(q, q.type === 'multi' ? multi.join('') : selected) : false), [submitted, q, selected, multi]);
 
@@ -49,6 +55,8 @@ export function QuestionCard({
     setSubmitted(false);
     setHintOpen(hintsOn);
     setFlagged(false);
+    setAiText(null);
+    setAiLoading(false);
     reported.current = false;
   }, [q.id, hintsOn]);
 
@@ -266,6 +274,61 @@ export function QuestionCard({
             <div className="text-[13px] leading-[1.8] text-ink-2">
               <MathText text={q.explain} paragraphs />
             </div>
+            {/* AI 讲解 */}
+            {aiProvider !== 'off' ? (
+              <div className="mt-3 border-t border-line pt-3">
+                {!aiText ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-faint">AI 讲解：</span>
+                    {(['simpler', 'why-wrong', 'analogy', 'prerequisite'] as const).map((style) => {
+                      const LABEL: Record<ExplainRequest['style'] & string, string> = {
+                        simpler: '再讲一遍',
+                        'why-wrong': '我为什么错',
+                        analogy: '换个比喻',
+                        prerequisite: '从基础讲',
+                      };
+                      return (
+                        <button
+                          key={style}
+                          onClick={async () => {
+                            setAiStyle(style);
+                            setAiLoading(true);
+                            const opts: string[] = q.type === 'single' ? (q.options ?? []) : [];
+                            const req: ExplainRequest = {
+                              stem: q.stem,
+                              options: opts.length ? opts : undefined,
+                              answer: q.answer,
+                              chosen: selected || multi.join('') || undefined,
+                              explain: q.explain || undefined,
+                              style,
+                            };
+                            const provider = getExplainProvider();
+                            if (!provider) { setAiLoading(false); return; }
+                            const res = await provider.explain(req);
+                            setAiText(res?.text ?? '（AI 未返回内容，请检查设置里的 Key）');
+                            setAiLoading(false);
+                          }}
+                          disabled={aiLoading}
+                          className={clsx('chip h-6 px-2 text-[11px]', aiStyle === style && aiLoading ? 'text-accent' : 'text-muted')}
+                        >
+                          {aiLoading && aiStyle === style ? '请求中…' : LABEL[style]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-[11px] text-faint">AI 讲解</span>
+                      <button className="text-[10.5px] text-faint hover:text-muted" onClick={() => setAiText(null)}>换一种</button>
+                    </div>
+                    <div className="rounded-[3px] bg-paper-2/60 px-3 py-2.5 text-[12.5px] leading-[1.85] text-ink-2">
+                      <MathText text={aiText} paragraphs />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
             {onNext ? (
               <button className="btn btn-primary mt-3.5 h-9 w-full" onClick={onNext}>
                 {nextLabel}

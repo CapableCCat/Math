@@ -1,14 +1,18 @@
 /**
  * 预留的 AI 接口。
  *
- * 现在没有接任何模型：整个应用在纯本地就能跑完。这里只定义「如果以后接上模型，
- * 前端应该怎么问、拿到什么」的形状，避免到时候改一堆组件。
+ * 现在已接入 OpenAI 兼容协议（DeepSeek / Kimi / GPT / 自定义网关）。
+ * 若用户在设置里关掉或未填 key，getExplainProvider() 返回 null，
+ * 调用方退回静态内容，完全不影响离线体验。
  *
- * 接的时候只需要：
- *   1. 实现 ExplainProvider，在 provider.ts 里返回它；
- *   2. 在设置里加一个开关 / 地址；
- *   3. 在错题页、节点页调用 explainQuestion / explainNode，拿到 null 就退回现在的静态内容。
+ * 接入时前端：
+ *   1. 读 settings.aiProvider / settings.aiConfig，调 rebuildProvider();
+ *   2. 在错题页、节点页调用 explainQuestion / explainNode；
+ *   3. 拿到 null 就退回现在的静态内容。
  */
+
+import { chatComplete, PRESETS, type OaiConfig } from './client';
+import type { Settings } from '../engine/types';
 
 export interface ExplainRequest {
   /** 题目原文与选项（Markdown + $...$ 数学） */
@@ -37,23 +41,74 @@ export interface ExplainProvider {
   explain(req: ExplainRequest): Promise<ExplainResult | null>;
 }
 
+class OaiExplainProvider implements ExplainProvider {
+  readonly name: string;
+  readonly ready = true;
+  private cfg: OaiConfig;
+
+  constructor(name: string, cfg: OaiConfig) {
+    this.name = name;
+    this.cfg = cfg;
+  }
+
+  async explain(req: ExplainRequest): Promise<ExplainResult | null> {
+    const styleHint: Record<NonNullable<ExplainRequest['style']>, string> = {
+      simpler: '用更简单的语言重新解释',
+      'why-wrong': '重点讲清楚我为什么选错，以及正确思路是什么',
+      analogy: '用类比或生活例子帮助理解',
+      prerequisite: '从最基础的前置知识讲起',
+    };
+    const instruction = req.style ? styleHint[req.style] : '清晰地讲解这道题';
+
+    const parts: string[] = [`题目：${req.stem}`];
+    if (req.options?.length) parts.push(`选项：${req.options.join('  ')}`);
+    parts.push(`正确答案：${req.answer}`);
+    if (req.chosen) parts.push(`我的答案：${req.chosen}`);
+    if (req.explain) parts.push(`题目解析（供参考）：${req.explain}`);
+    parts.push(`要求：${instruction}。用中文，配必要的 LaTeX 公式（\\( ... \\) 行内，\\[ ... \\] 展示），字数控制在 400 字以内。`);
+
+    const userContent = parts.join('\n');
+    const system = '你是数学辅导老师，擅长把高中和大学数学的概念讲清楚。回答要简洁、准确、对初学者友好。';
+
+    try {
+      const text = await chatComplete(this.cfg, [
+        { role: 'system', content: system },
+        { role: 'user', content: userContent },
+      ]);
+      return { text };
+    } catch (err) {
+      console.warn('[AI 讲解] 请求失败：', err);
+      return null;
+    }
+  }
+}
+
 let provider: ExplainProvider | null = null;
 
-/** 接模型的地方：现在返回 null，调用方一律走静态内容 */
+/** 根据 settings 重建 provider；关闭或配置不完整时设为 null */
+export function rebuildProvider(settings: Settings): void {
+  const { aiProvider, aiConfig } = settings;
+  if (aiProvider === 'off') {
+    provider = null;
+    return;
+  }
+  if (aiProvider === 'custom') {
+    const c = aiConfig.custom;
+    if (!c?.url || !c?.key || !c?.model) { provider = null; return; }
+    provider = new OaiExplainProvider('自定义', { baseUrl: c.url, apiKey: c.key, model: c.model });
+    return;
+  }
+  const key = aiConfig[aiProvider]?.key;
+  if (!key) { provider = null; return; }
+  const preset = PRESETS[aiProvider];
+  provider = new OaiExplainProvider(preset.label, { baseUrl: preset.baseUrl, apiKey: key, model: preset.model });
+}
+
+/** 接模型的地方：未配置时返回 null，调用方一律走静态内容 */
 export function getExplainProvider(): ExplainProvider | null {
   return provider;
 }
 
 export function setExplainProvider(next: ExplainProvider | null): void {
   provider = next;
-}
-
-/** 没有接模型时返回 null；接了就把请求转给它 */
-export async function explainQuestion(req: ExplainRequest): Promise<ExplainResult | null> {
-  if (!provider?.ready) return null;
-  try {
-    return await provider.explain(req);
-  } catch {
-    return null;
-  }
 }

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { rebuildProvider } from '../ai/provider';
 import { clearPersist, loadPersist, savePersist, type SaveMode } from './db';
 import {
   DEFAULT_SETTINGS,
@@ -96,7 +97,9 @@ export const useApp = create<AppStore>((set, get) => {
 
     init: async () => {
       const raw = await loadPersist();
-      set({ data: mergePersist(raw), ready: true });
+      const merged = mergePersist(raw);
+      set({ data: merged, ready: true });
+      rebuildProvider(merged.settings);
     },
 
   recordAttempt: (input) => {
@@ -152,6 +155,7 @@ export const useApp = create<AppStore>((set, get) => {
 
   patchSettings: (patch) => {
     set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, ...patch } } }));
+    rebuildProvider(get().data.settings);
     save();
   },
 

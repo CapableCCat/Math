@@ -9,6 +9,7 @@ import { Icon } from '../components/Icons';
 import { Divider, Modal, SectionHead } from '../components/ui';
 import { MODE_LABEL, useThemeMode } from '../components/ThemeToggle';
 import { setThemeMode } from '../theme';
+import { AiSettingsTab } from '../components/AiSettingsTab';
 
 const DAILY = [4, 6, 8, 12, 20];
 const SOLID = [
@@ -73,7 +74,7 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [askReset, setAskReset] = useState(false);
-  const [tab, setTab] = useState<'goal' | 'pace' | 'look' | 'data' | 'about'>('goal');
+  const [tab, setTab] = useState<'goal' | 'pace' | 'look' | 'data' | 'about' | 'ai'>('goal');
   const themeMode = useThemeMode();
 
   const exportJson = () => {
@@ -103,6 +104,7 @@ export function SettingsPage() {
     { k: 'look', label: '外观' },
     { k: 'data', label: '数据' },
     { k: 'about', label: '关于' },
+    { k: 'ai', label: 'AI 讲解' },
   ] as const;
 
   return (
@@ -278,6 +280,10 @@ export function SettingsPage() {
         </>
       ) : null}
 
+      {tab === 'ai' ? (
+        <AiSettingsTab />
+      ) : null}
+
       {tab === 'about' ? (
         <>
           <section className="card p-4 lift">
@@ -301,7 +307,7 @@ export function SettingsPage() {
             <SectionHead label="边界" title="它现在不做什么" />
             <ul className="space-y-1.5 text-[12px] leading-relaxed text-muted">
               <li className="flex gap-2"><span className="text-faint">·</span>不批改证明题与计算过程，只看选择题、判断题、填空题的结果。</li>
-              <li className="flex gap-2"><span className="text-faint">·</span>不联网、不调用大模型。AI 讲解的接口位置已经留好，接入前不启用。</li>
+              <li className="flex gap-2"><span className="text-faint">·</span>不调用大模型（除非你在「AI 讲解」里配置了 API）。接入前全部功能照常使用。</li>
               <li className="flex gap-2"><span className="text-faint">·</span>不做视频课。内容是文字 + 公式，一次讲清一个点。</li>
               <li className="flex gap-2"><span className="text-faint">·</span>不会自动判定「你适合考研还是考公」，目标由你选，系统只按目标排优先级。</li>
             </ul>
